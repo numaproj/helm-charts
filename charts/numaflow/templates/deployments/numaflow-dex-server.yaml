@@ -32,6 +32,9 @@ spec:
                 secretKeyRef:
                   key: dex-github-client-secret
                   name: numaflow-dex-secrets
+            {{- with .Values.dexServer.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           image: {{ .Values.dexServer.image.repository }}:{{ .Values.dexServer.image.tag }}
           imagePullPolicy: {{ .Values.dexServer.image.pullPolicy }}
           name: dex
@@ -51,6 +54,9 @@ spec:
             - mountPath: /etc/numaflow/dex/tls/tls.key
               name: tls
               subPath: tls.key
+            {{- with .Values.dexServer.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       initContainers:
         - args:
             - dex-server-init
@@ -96,4 +102,7 @@ spec:
           name: tls
         - emptyDir: {}
           name: generated-dex-config
+        {{- with .Values.dexServer.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
 {{- end }}

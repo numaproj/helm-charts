@@ -14,7 +14,7 @@ data:
   {{- if .Values.dexServer.enabled }}
   server.dex.server: {{ .Values.server.configs.dexServer | quote }}
   {{- end }}
-  server.address: "{{ .Values.server.configs.host }}:{{ include "server.configs.port" . }}"
+  server.address: {{ tpl .Values.server.configs.address . | quote }}
   server.cors.allowed.origins: {{ .Values.server.configs.cors.allowedOrigin | quote }}
   server.daemon.client.protocol: {{ .Values.server.configs.daemon.client.protocol | quote }}
 kind: ConfigMap
