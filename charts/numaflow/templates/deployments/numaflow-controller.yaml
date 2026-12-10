@@ -91,5 +91,5 @@ spec:
       serviceAccountName: numaflow-sa
       volumes:
         - configMap:
-            name: numaflow-controller-config
+            name: {{ .Values.controller.configMap.name }}
           name: controller-config-volume
