@@ -89,6 +89,22 @@ server:
       client:
         # -- The protocol used by the daemon client to communicate with the daemon server, defaults to grpc.
         protocol: grpc
+    rbac:
+      policyConfig: |-
+        policy.default: role:readonly
+        # The scopes field controls which authentication scopes to examine during rbac enforcement.
+        # We can have multiple scopes, and the first scope that matches with the policy will be used.
+        # The default value is "groups", which means that the groups field of the user's token will be examined
+        # The other possible value is "email", which means that the email field of the user's token will be examined
+        # It can be provided as a comma-separated list, e.g "groups,email,username"
+        policy.scopes: groups,email,username
+      policyRules: |-
+        # Policies go here
+        p, role:admin, *, *, *
+        p, role:readonly, *, *, GET
+        # Groups go here
+        # g, admin, role:admin
+        # g, my-github-org:my-github-team, role:readonly
   metricsProxy:
     # -- URL of the Prometheus-compatible service that backs the Metrics tab in the UI, for example http://prometheus-operated.monitoring.svc.cluster.local:9090. The Metrics tab is hidden when this is empty.
     url: ""
