@@ -26,6 +26,18 @@ entries:
     - https://github.com/numaproj/helm-charts/releases/download/numaflow-0.6.0/numaflow-0.6.0.tgz
     version: 0.6.0
   - apiVersion: v2
+    appVersion: 1.8.6
+    created: "2026-12-17T18:36:32.39411215Z"
+    description: A Helm chart for installing Numaflow in Kubernetes
+    digest: b29eae8f75ca586a4f3db075051d357ede10ccc5b74003a010b84ba116eb8833
+    maintainers:
+    - name: chandankumar4
+    name: numaflow
+    type: application
+    urls:
+    - https://github.com/numaproj/helm-charts/releases/download/numaflow-0.5.9/numaflow-0.5.9.tgz
+    version: 0.5.9
+  - apiVersion: v2
     appVersion: 1.8.4
     created: "2026-11-03T13:18:20.499517012Z"
     description: A Helm chart for installing Numaflow in Kubernetes
@@ -341,4 +353,4 @@ entries:
     urls:
     - https://numaproj.io/helm-charts/numaflow/numaflow-0.0.1.tgz
     version: 0.0.1
-generated: "2026-12-10T15:34:51.644678203Z"
+generated: "2026-12-17T18:36:32.394325147Z"
