@@ -2,9 +2,11 @@
 
 Step-by-step instructions for cutting a new `numaproj/numaflow` Helm chart release in this repo.
 
-Every step is independently runnable and produces output a maintainer can review before moving on. Inline commands assume the new numaflow version is **`v1.8.0`** — substitute as needed for future releases.
+Every step is independently runnable and produces output a maintainer can review before moving on. Inline commands assume the new numaflow version is `v1.8.0` — substitute as needed for future releases.
 
 > **Quick reference:** see [MAINTAINERS.md](./MAINTAINERS.md) for the condensed summary. This document is the full walkthrough.
+
+For a patch to an older Numaflow minor version, start with [Backport releases](#backport-releases). The normal walkthrough assumes the release builds on `main`.
 
 ---
 
@@ -20,13 +22,13 @@ Every step is independently runnable and produces output a maintainer can review
 | `README.md` version-compatibility table                           | **Manual** — add one row                           |
 | Local install verification                                        | **Manual** — `helm lint` / `helm template` / `helm install` |
 | Opening + reviewing the PR                                        | **Manual**                                         |
-| Publishing the chart to GitHub Releases / `gh-pages`              | CI on merge to `main` (chart-releaser-action)      |
+| Publishing the chart to GitHub Releases / `gh-pages`              | CI on chart changes to `main` or `release-<major>.<minor>` |
 
 ---
 
 ## Prerequisites
 
-- Working tree on `main`, clean and up to date with `origin/main`.
+- Clean working tree. For a regular release, start on `main`. For a backport, use the maintenance branch below.
 - Numaflow release tag (e.g. `v1.8.0`) is published at <https://github.com/numaproj/numaflow/releases> — the tool will fail fast if it isn't.
 - Local tools on `PATH`: `git`, `diff`, `patch`, `go` (>= 1.24), `helm` (>= 3.14).
 - Optional: a local k8s cluster (`kind` or `minikube`) for the install check in Step 6. If you don't have one, CI's `lint-test` job will cover install verification on the PR.
@@ -35,14 +37,64 @@ Every step is independently runnable and produces output a maintainer can review
 # Sanity check
 which git diff patch go helm
 git status                       # expect: clean
-git pull --ff-only origin main
+git fetch origin --tags
 ```
 
 ---
 
-## Step 0 — create a release branch
+## Backport releases
+
+Use a maintenance branch named `release-<major>.<minor>` for each older **chart** line. For example, Numaflow `v1.8.5` follows `v1.8.4` on chart `0.5.x`, so its PR targets `release-0.5` branch. Starting from `main` at Numaflow `1.9.0` would cause `make upgrade-charts` to bump the chart minor instead. `--from-version` only changes the mirror sync baseline.
+
+### Create the maintenance branch once
+
+Check for an existing branch and identify the latest published chart in the line.
 
 ```bash
+HELM_VERSION=0.5   # <major>.<minor>
+git branch -r --list origin/release-"$HELM_VERSION"
+```
+
+If `origin/release-"$HELM_VERSION"` (`origin/release-0.5` here) already exists, reuse it. Otherwise, a maintainer creates it from the latest matching chart tag (`numaflow-0.5.8`, `appVersion: 1.8.4` in this example). CI does not create branches.
+
+```bash
+LATEST_TAG=$(git tag -l "numaflow-${HELM_VERSION}.*" --sort=-v:refname | head -1)
+git show "$LATEST_TAG":charts/numaflow/Chart.yaml
+git branch release-"$HELM_VERSION" "$LATEST_TAG"
+git push -u origin release-"$HELM_VERSION"
+```
+
+### Prepare and publish the patch
+
+```bash
+git switch --no-track -c backport-v1.8.5 origin/release-0.5
+```
+
+**First backport from an older tag:** GitHub runs the workflow on the branch being pushed. If the tag predates backport support (as `numaflow-0.5.8` does), cherry-pick the CI and playbook change from `main` onto the prep branch with `git cherry-pick -x <backport-support-commit>` before preparing the patch. Include that commit in the first PR. Do not merge `main` into the maintenance branch.
+
+Run Steps 1–6 with `v1.8.5` in place of `v1.8.0`, starting with:
+
+```bash
+NUMAFLOW_VERSION=v1.8.5 make upgrade-charts
+NUMAFLOW_VERSION=v1.8.5 make sync-mirrored-files
+```
+
+Expect chart `0.5.8` → `0.5.9`, `appVersion` `1.8.4` → `1.8.5`, and image tag `v1.8.5`. Review and commit the changes as in Step 7, then use these commands **instead of** pushing a PR to `main`:
+
+```bash
+git push -u origin backport-v1.8.5
+gh pr create --base release-0.5 --title "chore: v1.8.5 numaflow release"
+```
+
+After merge, follow Step 8 for `numaflow-0.5.9`. The backport should appear in the Helm index without replacing the `main` release as GitHub's **Latest**.
+
+---
+
+## Step 0 — create a prep branch for a regular release
+
+```bash
+git switch main
+git pull --ff-only origin main
 git checkout -b prep-v1.8.0-release
 ```
 
@@ -108,7 +160,7 @@ Mirror sync summary
   errors:           0
 ```
 
-**Flags you may want (pass via `SYNC_FLAGS=...`):**
+**Flags you may want (pass via** `SYNC_FLAGS=...`**):**
 
 - `--from-version=vX.Y.Z` — override the baseline. Useful when catching up multiple releases at once (e.g. you skipped `v1.7.6`).
 - `--only=numaflow-controller.yaml,numaflow-server.yaml` — restrict the run to specific basenames for incremental work.
@@ -262,6 +314,7 @@ The commit message format matches the prior releases (`bb33931`, `ce48a7b`, `da1
 
 **Before merging, wait for:**
 - `lint-test` workflow ✅ — chart-testing lint + KinD install pass.
+- `sync-check` ✅ — mirrored files are up to date relative to the PR base.
 - A maintainer review ✅.
 
 Do **not** stage `upgrade/.merge-rejects/` — that's a scratch directory and is excluded by convention (consider adding to `.gitignore` if it isn't already).
@@ -270,10 +323,10 @@ Do **not** stage `upgrade/.merge-rejects/` — that's a scratch directory and is
 
 ## Step 8 — post-merge verification
 
-Once the PR is merged into `main`, the `release` job in `.github/workflows/ci.yaml` runs automatically:
+On a push to `main` or `release-<major>.<minor>`, CI checks for chart changes against the commit before the push. The `release` job runs only when a chart changed and `lint-test` passed. PRs and branch creation do not publish.
 
 1. `helm/chart-releaser-action@v1.7.0` packages `charts/numaflow/` into a release artifact.
-2. The artifact is published to the `gh-pages` branch and as a GitHub release at <https://github.com/numaproj/helm-charts/releases>.
+2. The package is attached to a [GitHub release](https://github.com/numaproj/helm-charts/releases) and the Helm index on `gh-pages` is updated. Only releases from `main` are marked **Latest**.
 
 To verify:
 
@@ -281,7 +334,7 @@ To verify:
 gh run watch                                                                    # follow the workflow
 gh release view numaflow-0.5.0 --repo numaproj/helm-charts                      # confirm release exists
 helm repo update numaproj
-helm search repo numaproj/numaflow --versions | head -5
+helm search repo numaproj/numaflow --versions --version 0.5.0                    # use 0.5.9 for the backport example
 ```
 
 The new chart version should be searchable within a few minutes of merge.

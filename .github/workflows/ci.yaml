@@ -8,13 +8,18 @@ on:
   push:
     branches:
       - main
+      - 'release-[0-9]+.[0-9]+'
     paths-ignore:
       - '**/*.md'
       - upgrade
 
 jobs:
   lint-test:
+    # Creating a maintenance branch at an existing tag is not a new release.
+    if: github.event_name == 'pull_request' || (!github.event.created && !github.event.deleted)
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.list-changed.outputs.changed }}
     steps:
       - name: "Step 1: Checkout"
         uses: actions/checkout@v4
@@ -37,15 +42,19 @@ jobs:
 
       - name: "Step 5: Run chart-testing (list-changed)"
         id: list-changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          changed=$(ct list-changed --target-branch ${{ github.event.repository.default_branch }})
+          # ct expects origin/<branch>. On push the real branch already points at HEAD.
+          git update-ref refs/remotes/origin/ct-base "$BASE_SHA"
+          changed=$(ct list-changed --target-branch ct-base)
           if [[ -n "$changed" ]]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: "Step 6: Run lint"
         if: steps.list-changed.outputs.changed == 'true'
-        run: ct lint --target-branch ${{ github.event.repository.default_branch }}
+        run: ct lint --target-branch ct-base
 
       - name: "Step 7: Create kind cluster"
         if: steps.list-changed.outputs.changed == 'true'
@@ -53,7 +62,7 @@ jobs:
 
       - name: "Step 7: Run chart install"
         if: steps.list-changed.outputs.changed == 'true'
-        run: ct install --target-branch ${{ github.event.repository.default_branch }}
+        run: ct install --target-branch ct-base
 
   sync-check:
     if: github.event_name == 'pull_request'
@@ -73,8 +82,10 @@ jobs:
         run: cd upgrade && mkdir -p bin && go build -o bin/upgrade .
 
       - name: "Step 4: Check mirrored files are in sync"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          BASE_VERSION=$(git show origin/${{ github.base_ref }}:charts/numaflow/Chart.yaml | grep '^appVersion:' | awk '{print $2}')
+          BASE_VERSION=$(git show "$BASE_SHA:charts/numaflow/Chart.yaml" | grep '^appVersion:' | awk '{print $2}')
           HEAD_VERSION=$(grep '^appVersion:' charts/numaflow/Chart.yaml | awk '{print $2}')
           if [ "$BASE_VERSION" = "$HEAD_VERSION" ]; then
             echo "appVersion unchanged (${HEAD_VERSION}), skipping sync check"
@@ -84,7 +95,7 @@ jobs:
           NUMAFLOW_VERSION="v${HEAD_VERSION}" ./upgrade/bin/upgrade sync --from-version="v${BASE_VERSION}"
 
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && needs.lint-test.outputs.changed == 'true'
     needs:
       - lint-test
     permissions:
@@ -110,5 +121,6 @@ jobs:
           charts_dir: charts
           skip_existing: true
           pages_branch: gh-pages
+          mark_as_latest: ${{ github.ref == 'refs/heads/main' }}
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
