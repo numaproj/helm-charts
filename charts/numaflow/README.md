@@ -271,6 +271,25 @@ dexServer:
       value: /etc/ssl/certs/my-custom-ca-cert.pem
 ```
 
+### RBAC
+If using a custom OIDC configuration, it is highly probably to need a custom rbac policy to align with external identity provider.
+In this scenario the [server RBAC](https://numaflow.numaproj.io/operations/ui/authz/rbac/) can be configured via `server.configs.rbac.policyConfig`
+and `server.configs.rbac.policyRules`. Each of these are provided as YAML strings.
+
+```yaml
+server:
+  configs:
+    rbac:
+      # See "Configuration" section in numaflow RBAC documentation 
+      policyConfig: |
+        policy.default: role:readonly
+        policy.scopes: groups,email,username
+      # See "Rules" section in numaflow RBAC documentation
+      policyRules: |
+        p, role:admin, *, *, *
+        p, role:readonly, *, *, GET
+```
+
 ### Controller Configuration
 
 The full `numaflow-controller-config` ConfigMap can now be configured
